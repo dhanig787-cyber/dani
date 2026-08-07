@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DLMS Audio</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:#101216;
+  color:#fff;
+  font-family:Arial,sans-serif;
+}
+header{
+  background:#191c21;
+  padding:15px;
+  text-align:center;
+  font-size:22px;
+  font-weight:bold;
+}
+.container{
+  max-width:700px;
+  margin:auto;
+  padding:15px;
+}
+.box{
+  background:#1b1f25;
+  border:1px solid #333;
+  border-radius:12px;
+  padding:15px;
+  margin-bottom:15px;
+}
+h3{
+  margin-top:0;
+}
+input[type=file]{
+  width:100%;
+  padding:10px;
+  background:#292e36;
+  color:white;
+  border-radius:8px;
+}
+button{
+  border:0;
+  border-radius:8px;
+  padding:12px 16px;
+  margin:5px 3px;
+  background:#303640;
+  color:white;
+  font-weight:bold;
+}
+button:active{
+  transform:scale(.97);
+}
+.play{
+  background:#147d3f;
+}
+.mute{
+  background:#8b2222;
+}
+label{
+  display:block;
+  margin-top:15px;
+  margin-bottom:6px;
+}
+input[type=range]{
+  width:100%;
+}
+.value{
+  float:right;
+  color:#00e676;
+}
+.meters{
+  display:flex;
+  gap:15px;
+  justify-content:center;
+  margin-top:15px;
+}
+.meter{
+  width:35px;
+  height:220px;
+  background:#080909;
+  border:2px solid #444;
+  border-radius:6px;
+  display:flex;
+  align-items:flex-end;
+  overflow:hidden;
+}
+.bar{
+  width:100%;
+  height:0%;
+  background:linear-gradient(
+    to top,
+    #00c853 0%,
+    #00c853 65%,
+    #ffeb3b 75%,
+    #ff9800 88%,
+    #f44336 100%
+  );
+}
+.status{
+  text-align:center;
+  color:#aaa;
+  margin-top:10px;
+  font-size:14px;
+}
+audio{
+  width:100%;
+  margin-top:10px;
+}
+</style>
+</head>
+
+<body>
+
+<header>DLMS AUDIO</header>
+
+<div class="container">
+
+<div class="box">
+<h3>🎵 AUDIO PLAYER</h3>
+
+<input id="file" type="file" accept="audio/*">
+
+<audio id="audio" controls></audio>
+
+<div>
+<button class="play" onclick="playAudio()">▶ PLAY</button>
+<button onclick="pauseAudio()">⏸ PAUSE</button>
+<button onclick="stopAudio()">⏹ STOP</button>
+</div>
+
+<div class="status" id="status">
+Belum ada file
+</div>
+</div>
+
+
+<div class="box">
+<h3>INPUT</h3>
+
+<button class="mute" id="inputMute" onclick="toggleInput()">
+🔇 MUTE INPUT
+</button>
+
+<label>
+Volume
+<span class="value" id="volValue">100%</span>
+</label>
+
+<input
+id="volume"
+type="range"
+min="0"
+max="1"
+step="0.01"
+value="1"
+>
+</div>
+
+
+<div class="box">
+<h3>VU METER</h3>
+
+<div class="meters">
+
+<div>
+<div class="meter">
+<div id="vuL" class="bar"></div>
+</div>
+<center>INPUT 1</center>
+</div>
+
+<div>
+<div class="meter">
+<div id="vuR" class="bar"></div>
+</div>
+<center>OUTPUT 1</center>
+</div>
+
+</div>
+</div>
+
+
+<div class="box">
+<h3>⏱ DELAY</h3>
+
+<label>
+Waktu Delay
+<span class="value" id="delayValue">120 ms</span>
+</label>
+
+<input
+id="delay"
+type="range"
+min="0"
+max="1000"
+value="120"
+step="1"
+>
+
+<label>
+Feedback
+<span class="value" id="feedbackValue">20%</span>
+</label>
+
+<input
+id="feedback"
+type="range"
+min="0"
+max=".9"
+value=".2"
+step=".01"
+>
+</div>
+
+
+<div class="box">
+<h3>🔥 SATURASI RINGAN</h3>
+
+<label>
+Saturation
+<span class="value" id="satValue">5%</span>
+</label>
+
+<input
+id="saturation"
+type="range"
+min="0"
+max="0.5"
+value="0.05"
+step="0.01"
+>
+</div>
+
+
+<div class="box">
+<h3>🧱 LIMITER</h3>
+
+<label>
+Threshold
+<span class="value" id="limitValue">-3 dB</span>
+</label>
+
+<input
+id="limiter"
+type="range"
+min="-20"
+max="0"
+value="-3"
+step="1"
+>
+</div>
+
+
+<div class="box">
+<h3>OUTPUT</h3>
+
+<button class="mute" id="outputMute" onclick="toggleOutput()">
+🔇 MUTE OUTPUT
+</button>
+
+<label>
+Output Gain
+<span class="value" id="outValue">100%</span>
+</label>
+
+<input
+id="output"
+type="range"
+min="0"
+max="1.5"
+value="1"
+step=".01"
+>
+
+</div>
+
+</div>
+
+
+<script>
+
+let audio=document.getElementById("audio");
+
+let ctx;
+let source;
+let inputGain;
+let delayNode;
+let feedbackGain;
+let saturation;
+let limiter;
+let analyser;
+let outputGain;
+
+let inputMuted=false;
+let outputMuted=false;
+
+function setupAudio(){
+
+if(ctx) return;
+
+ctx=new (window.AudioContext||window.webkitAudioContext)();
+
+source=ctx.createMediaElementSource(audio);
+
+inputGain=ctx.createGain();
+delayNode=ctx.createDelay(1);
+feedbackGain=ctx.createGain();
+
+saturation=ctx.createWaveShaper();
+limiter=ctx.createDynamicsCompressor();
+
+analyser=ctx.createAnalyser();
+outputGain=ctx.createGain();
+
+analyser.fftSize=256;
+
+
+/* INPUT */
+source.connect(inputGain);
+
+
+/* DELAY */
+inputGain.connect(delayNode);
+
+delayNode.connect(feedbackGain);
+feedbackGain.connect(delayNode);
+
+
+/* DRY + DELAY */
+inputGain.connect(saturation);
+delayNode.connect(saturation);
+
+
+/* SATURATION */
+saturation.connect(limiter);
+
+
+/* LIMITER */
+limiter.connect(analyser);
+
+
+/* VU */
+analyser.connect(outputGain);
+
+
+/* OUTPUT */
+outputGain.connect(ctx.destination);
+
+
+/* DEFAULT */
+delayNode.delayTime.value=.12;
+feedbackGain.gain.value=.2;
+
+limiter.threshold.value=-3;
+limiter.knee.value=10;
+limiter.ratio.value=20;
+limiter.attack.value=.003;
+limiter.release.value=.1;
+
+updateSaturation();
+
+drawMeter();
+}
+
+
+/* FILE */
+
+document.getElementById("file").onchange=function(){
+
+let file=this.files[0];
+
+if(!file)return;
+
+audio.src=URL.createObjectURL(file);
+
+document.getElementById("status").textContent=
+"File: "+file.name;
+
+setupAudio();
+
+};
+
+
+/* PLAY */
+
+function playAudio(){
+
+setupAudio();
+
+if(ctx.state==="suspended")
+ctx.resume();
+
+audio.play();
+
+}
+
+
+/* PAUSE */
+
+function pauseAudio(){
+audio.pause();
+}
+
+
+/* STOP */
+
+function stopAudio(){
+
+audio.pause();
+audio.currentTime=0;
+
+}
+
+
+/* VOLUME */
+
+document.getElementById("volume").oninput=function(){
+
+let v=this.value;
+
+document.getElementById("volValue").textContent=
+Math.round(v*100)+"%";
+
+if(inputGain)
+inputGain.gain.value=
+inputMuted?0:v;
+
+};
+
+
+/* INPUT MUTE */
+
+function toggleInput(){
+
+inputMuted=!inputMuted;
+
+let b=document.getElementById("inputMute");
+
+b.textContent=inputMuted?
+"🔊 UNMUTE INPUT":
+"🔇 MUTE INPUT";
+
+if(inputGain){
+
+let v=document.getElementById("volume").value;
+
+inputGain.gain.value=
+inputMuted?0:v;
+
+}
+
+}
+
+
+/* DELAY */
+
+document.getElementById("delay").oninput=function(){
+
+let v=this.value;
+
+document.getElementById("delayValue").textContent=
+v+" ms";
+
+if(delayNode)
+delayNode.delayTime.value=v/1000;
+
+};
+
+
+/* FEEDBACK */
+
+document.getElementById("feedback").oninput=function(){
+
+let v=this.value;
+
+document.getElementById("feedbackValue").textContent=
+Math.round(v*100)+"%";
+
+if(feedbackGain)
+feedbackGain.gain.value=v;
+
+};
+
+
+/* SATURATION */
+
+document.getElementById("saturation").oninput=function(){
+
+let v=this.value;
+
+document.getElementById("satValue").textContent=
+Math.round(v*100)+"%";
+
+updateSaturation();
+
+};
+
+
+function updateSaturation(){
+
+if(!saturation)return;
+
+let amount=
+parseFloat(document.getElementById("saturation").value);
+
+let curve=new Float32Array(44100);
+
+for(let i=0;i<44100;i++){
+
+let x=i*2/44100-1;
+
+curve[i]=Math.tanh(
+x*(1+amount*20)
+);
+
+}
+
+saturation.curve=curve;
+saturation.oversample="2x";
+
+}
+
+
+/* LIMITER */
+
+document.getElementById("limiter").oninput=function(){
+
+let v=parseFloat(this.value);
+
+document.getElementById("limitValue").textContent=
+v+" dB";
+
+if(limiter)
+limiter.threshold.value=v;
+
+};
+
+
+/* OUTPUT */
+
+document.getElementById("output").oninput=function(){
+
+let v=this.value;
+
+document.getElementById("outValue").textContent=
+Math.round(v*100)+"%";
+
+if(outputGain)
+outputGain.gain.value=
+outputMuted?0:v;
+
+};
+
+
+/* OUTPUT MUTE */
+
+function toggleOutput(){
+
+outputMuted=!outputMuted;
+
+let b=document.getElementById("outputMute");
+
+b.textContent=outputMuted?
+"🔊 UNMUTE OUTPUT":
+"🔇 MUTE OUTPUT";
+
+if(outputGain){
+
+let v=document.getElementById("output").value;
+
+outputGain.gain.value=
+outputMuted?0:v;
+
+}
+
+}
+
+
+/* VU METER */
+
+function drawMeter(){
+
+requestAnimationFrame(drawMeter);
+
+if(!analyser)return;
+
+let data=new Uint8Array(
+analyser.frequencyBinCount
+);
+
+analyser.getByteFrequencyData(data);
+
+let sum=0;
+
+for(let i=0;i<data.length;i++){
+
+sum+=data[i];
+
+}
+
+let level=sum/data.length;
+
+let percent=
+Math.min(100,level/255*180);
+
+document.getElementById("vuL").style.height=
+percent+"%";
+
+document.getElementById("vuR").style.height=
+Math.min(100,percent*.92)+"%";
+
+}
+
+</script>
+
+</body>
+</html>
